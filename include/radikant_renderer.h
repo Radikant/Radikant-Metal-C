@@ -59,7 +59,8 @@ typedef struct {
 /* Renderer context holding input and window state */
 typedef struct r_Context {
   r_Event event_queue[R_MAX_EVENTS];
-  int event_count;
+  int event_head;
+  int event_tail;
 
   // Current pointer state is still useful for tracking without iterating the queue
   int mouse_x;

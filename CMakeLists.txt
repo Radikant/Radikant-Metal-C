@@ -41,6 +41,8 @@ set(SOURCES
 
 	# Public API
 	SRC/radikant_renderer.c
+	SRC/dimensions.c
+	SRC/input.c
 )
 
 add_library(Radikant-Metal-C SHARED ${SOURCES})

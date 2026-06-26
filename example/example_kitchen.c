@@ -31,11 +31,10 @@ void build_batch(AppState *state) {
     state->batch_id = r_create_geometry_batch();
     r_begin_geometry_batch(state->batch_id);
     
-    // Draw a complex static object into the batch
-    r_draw_rounded_rect((r_Rect){500, 400, 200, 150}, 15, (r_Color){80, 80, 100, 255});
-    r_draw_rounded_rect_outline((r_Rect){500, 400, 200, 150}, 15, (r_Color){255, 255, 255, 255});
-    r_draw_circle((r_Vec2f){600, 475}, 50, (r_Color){255, 100, 100, 255});
-    r_draw_circle_outline((r_Vec2f){600, 475}, 40, (r_Color){100, 255, 100, 255});
+    // Draw some static geometry into the batch
+    r_draw_rect((r_Rect){500, 350, 40, 40}, (r_Color){255, 0, 255, 255});
+    r_draw_circle((r_Vec2f){570, 370}, 20, (r_Color){0, 255, 255, 255});
+    r_draw_rounded_rect_outline((r_Rect){500, 400, 90, 40}, 10, (r_Color){255, 255, 0, 255});
     
     r_end_geometry_batch();
 }
@@ -53,72 +52,74 @@ void on_frame(r_Context *ctx) {
         }
     }
 
-    // --- 1. Render Target Pass ---
-    if (state->rt_id == 0) {
-        state->rt_id = r_create_render_target(256, 256);
-    }
-    
-    r_set_render_target(state->rt_id);
-    r_clear((r_Color){20, 20, 20, 255}); // Dark BG
-    
-    // Rotating star in Render Target
-    r_Vec2 star[10];
-    for (int i = 0; i < 10; i++) {
-        float angle = (i * 36.0f) * (M_PI / 180.0f) + t * 2.0;
-        float r = (i % 2 == 0) ? 100.0f : 40.0f;
-        star[i].x = 128 + cos(angle) * r;
-        star[i].y = 128 + sin(angle) * r;
-    }
-    r_draw_polygon(star, 10, (r_Color){255, 200, 50, 255});
-    r_draw_icon(R_ICON_CHECK, (r_Rect){96, 96, 64, 64}, (r_Color){255, 255, 255, 255});
-
-    // --- 2. Main Screen Pass ---
     r_set_render_target_screen();
     r_clear((r_Color){40, 45, 50, 255});
 
-    // Retained geometry (draws what we baked earlier)
+    // --- Row 1: Rectangles ---
+    // Filled Rectangle
+    r_draw_text("Filled Rect", (r_Vec2){50, 30}, (r_Color){255, 255, 255, 255});
+    r_draw_rect((r_Rect){50, 50, 100, 100}, (r_Color){255, 100, 100, 255});
+
+    // Rectangle Outline
+    r_draw_text("Rect Outline", (r_Vec2){200, 30}, (r_Color){255, 255, 255, 255});
+    r_draw_rect_outline((r_Rect){200, 50, 100, 100}, (r_Color){100, 255, 100, 255});
+
+    // Rounded Rectangle
+    r_draw_text("Rounded Rect", (r_Vec2){350, 30}, (r_Color){255, 255, 255, 255});
+    r_draw_rounded_rect((r_Rect){350, 50, 100, 100}, 20, (r_Color){100, 100, 255, 255});
+
+    // Gradient Rectangle
+    r_draw_text("Gradient Rect", (r_Vec2){500, 30}, (r_Color){255, 255, 255, 255});
+    r_draw_rect_gradient((r_Rect){500, 50, 100, 100}, 
+                         (r_Color){255, 0, 0, 255}, (r_Color){0, 255, 0, 255}, 
+                         (r_Color){0, 0, 255, 255}, (r_Color){255, 255, 0, 255});
+
+    // --- Row 2: Circles and Lines ---
+    // Filled Circle
+    r_draw_text("Filled Circle", (r_Vec2){50, 180}, (r_Color){255, 255, 255, 255});
+    r_draw_circle((r_Vec2f){100, 250}, 50, (r_Color){255, 200, 50, 255});
+
+    // Circle Outline
+    r_draw_text("Circle Outline", (r_Vec2){200, 180}, (r_Color){255, 255, 255, 255});
+    r_draw_circle_outline((r_Vec2f){250, 250}, 50, (r_Color){50, 200, 255, 255});
+
+    // Line
+    r_draw_text("Line", (r_Vec2){350, 180}, (r_Color){255, 255, 255, 255});
+    r_draw_line(350, 200, 450, 300, (r_Color){255, 255, 255, 255});
+
+    // Polyline
+    r_draw_text("Polyline", (r_Vec2){500, 180}, (r_Color){255, 255, 255, 255});
+    r_Vec2 pts[] = {{550, 200}, {600, 250}, {550, 300}, {500, 250}, {550, 200}};
+    r_draw_polyline(pts, 5, (r_Color){255, 100, 255, 255});
+
+    // --- Row 3: Polygons, Icons, Images ---
+    // Filled Polygon (Animated Star)
+    r_draw_text("Polygon", (r_Vec2){50, 330}, (r_Color){255, 255, 255, 255});
+    r_Vec2 poly[10];
+    for (int i = 0; i < 10; i++) {
+        float angle = (i * 36.0f) * (M_PI / 180.0f) + t;
+        float r = (i % 2 == 0) ? 50.0f : 20.0f;
+        poly[i].x = 100 + cos(angle) * r;
+        poly[i].y = 400 + sin(angle) * r;
+    }
+    r_draw_polygon(poly, 10, (r_Color){100, 255, 200, 255});
+
+    // Icons
+    r_draw_text("Icons", (r_Vec2){200, 330}, (r_Color){255, 255, 255, 255});
+    r_draw_icon(R_ICON_CHECK, (r_Rect){200, 350, 32, 32}, (r_Color){100, 255, 100, 255});
+    r_draw_icon(R_ICON_CLOSE, (r_Rect){250, 350, 32, 32}, (r_Color){255, 100, 100, 255});
+    r_draw_icon(R_ICON_EXPANDED, (r_Rect){200, 400, 32, 32}, (r_Color){200, 200, 255, 255});
+
+    // Texture/Image
+    r_draw_text("Texture", (r_Vec2){350, 330}, (r_Color){255, 255, 255, 255});
+    r_draw_image((r_Rect){350, 350, 100, 100}, state->texture_id);
+
+    // Geometry Batch Test
+    r_draw_text("Geometry Batch", (r_Vec2){500, 330}, (r_Color){255, 255, 255, 255});
     r_draw_geometry_batch(state->batch_id);
 
-    // Procedural Texture
-    r_draw_image((r_Rect){50, 50, 256, 256}, state->texture_id);
-    r_draw_rect_outline((r_Rect){50, 50, 256, 256}, (r_Color){255, 255, 255, 255});
-
-    // Render Target Texture
-    float rt_x = 50 + sin(t) * 20;
-    r_draw_image((r_Rect){rt_x, 350, 256, 256}, state->rt_id);
-    r_draw_rect_outline((r_Rect){rt_x, 350, 256, 256}, (r_Color){0, 255, 255, 255});
-
-    // Polyline: Spiral
-    r_Vec2 spiral[100];
-    for (int i = 0; i < 100; i++) {
-        float angle = i * 0.2f - t * 3.0f;
-        float r = i * 1.5f;
-        spiral[i].x = 600 + cos(angle) * r;
-        spiral[i].y = 150 + sin(angle) * r;
-    }
-    r_draw_polyline(spiral, 100, (r_Color){100, 255, 255, 255});
-
-    // Clipping Rect Test
-    r_Rect clip = {state->mx - 100, state->my - 100, 200, 200};
-    r_draw_rect_outline(clip, (r_Color){255, 0, 0, 128}); // Show clip bounds
-    
-    r_set_clip_rect(clip);
-    // Draw lots of circles inside the clip area
-    for (int i = 0; i < 50; i++) {
-        r_draw_circle(
-            (r_Vec2f){
-                state->mx + (sin(t * 2 + i) * 150), 
-                state->my + (cos(t * 3 + i) * 150)
-            }, 
-            15, 
-            (r_Color){(i * 5) % 255, 200, 255 - (i * 5) % 255, 255}
-        );
-    }
-    // Remove clipping for UI
-    r_set_clip_rect((r_Rect){0, 0, ctx->window_width, ctx->window_height});
-    
-    // Animated Rounded Rect follow mouse
-    r_draw_rounded_rect((r_Rect){state->mx - 20, state->my - 20, 40, 40}, 12 + sin(t*10)*5, (r_Color){255, 255, 255, 200});
+    // Interactive Element following mouse
+    r_draw_circle_outline((r_Vec2f){state->mx, state->my}, 15 + sin(t*10)*5, (r_Color){255, 255, 255, 200});
 }
 
 int main() {

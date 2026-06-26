@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include "dimensions.h"
 
 #ifndef NSUInteger
 #define NSUInteger unsigned long
@@ -56,6 +57,9 @@ static struct {
     MtDevice *device;
     MtCommandQueue *cmdQueue;
     MtRenderPipeline *pipelineState;
+    MtRenderPipeline *pipelineState_MSAA;
+    id msaaTexture;
+    unsigned long msaaWidth, msaaHeight;
     
     MtRenderPassDesc *passDesc;
     MtCommandBuffer *currentCmdBuffer;
@@ -67,6 +71,12 @@ static struct {
     
     r_Vertex vertices[MAX_VERTICES];
     int vertexCount;
+    
+    MtBuffer *vertexBuffer;
+    void *vertexData;
+    size_t bufferOffset;
+    
+    int width, height;
     
     int current_texture_id;
     MtTexture *textures[MAX_TEXTURES];
@@ -86,12 +96,13 @@ static const char *shaderSource =
     "#include <metal_stdlib>\n"
     "using namespace metal;\n"
     "struct VertexIn {\n"
-    "    float2 position [[attribute(0)]];\n"
-    "    float2 uv [[attribute(1)]];\n"
-    "    uchar4 color [[attribute(2)]];\n"
-    "    float type [[attribute(3)]];\n"
-    "    float radius [[attribute(4)]];\n"
-    "    float2 rectSize [[attribute(5)]];\n"
+    "    packed_float2 position;\n"
+    "    packed_float2 uv;\n"
+    "    uchar4 color;\n"
+    "    float type;\n"
+    "    float radius;\n"
+    "    float rect_w;\n"
+    "    float rect_h;\n"
     "};\n"
     "struct VertexOut {\n"
     "    float4 position [[position]];\n"
@@ -101,17 +112,15 @@ static const char *shaderSource =
     "    float radius;\n"
     "    float2 rectSize;\n"
     "};\n"
-    "vertex VertexOut vertexShader(uint vertexID [[vertex_id]], constant VertexIn *vertices [[buffer(0)]], constant float2 &resolution [[buffer(1)]]) {\n"
+    "vertex VertexOut vertexShader(uint vertexID [[vertex_id]], constant VertexIn *vertices [[buffer(0)]], constant float4x4 &projection [[buffer(1)]]) {\n"
     "    VertexIn in = vertices[vertexID];\n"
-    "    float2 clipPos = (in.position / resolution) * 2.0 - 1.0;\n"
-    "    clipPos.y = -clipPos.y;\n"
     "    VertexOut out;\n"
-    "    out.position = float4(clipPos, 0.0, 1.0);\n"
-    "    out.uv = in.uv;\n"
+    "    out.position = projection * float4(float2(in.position), 0.0, 1.0);\n"
+    "    out.uv = float2(in.uv);\n"
     "    out.color = float4(in.color) / 255.0;\n"
     "    out.type = in.type;\n"
     "    out.radius = in.radius;\n"
-    "    out.rectSize = in.rectSize;\n"
+    "    out.rectSize = float2(in.rect_w, in.rect_h);\n"
     "    return out;\n"
     "}\n"
     "fragment float4 fragmentShader(VertexOut in [[stage_in]], texture2d<float> tex [[texture(0)]]) {\n"
@@ -121,15 +130,35 @@ static const char *shaderSource =
     "        constexpr sampler s(mag_filter::linear, min_filter::linear);\n"
     "        return tex.sample(s, in.uv) * in.color;\n"
     "    } else if (in.type == 2.0) {\n"
-    "        if (length(in.uv) > 1.0) discard_fragment();\n"
-    "        return in.color;\n"
+    "        float r = max(1.0, in.radius);\n"
+    "        float dist_px = length(in.uv) * r;\n"
+    "        float alpha = smoothstep(r + 0.5, r - 0.5, dist_px);\n"
+    "        if (alpha <= 0.0) discard_fragment();\n"
+    "        return float4(in.color.rgb, in.color.a * alpha);\n"
     "    } else if (in.type == 3.0) {\n"
     "        float2 halfSize = in.rectSize * 0.5;\n"
     "        float2 p = in.uv * halfSize;\n"
     "        float2 d = abs(p) - halfSize + in.radius;\n"
     "        float dist = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - in.radius;\n"
-    "        if (dist > 0.0) discard_fragment();\n"
-    "        return in.color;\n"
+    "        float alpha = smoothstep(0.5, -0.5, dist);\n"
+    "        if (alpha <= 0.0) discard_fragment();\n"
+    "        return float4(in.color.rgb, in.color.a * alpha);\n"
+    "    } else if (in.type == 5.0) {\n"
+    "        float r = max(1.0, in.radius);\n"
+    "        float dist_px = length(in.uv) * r;\n"
+    "        float line_dist = abs(dist_px - (r - 0.5));\n"
+    "        float alpha = smoothstep(1.0, 0.0, line_dist);\n"
+    "        if (alpha <= 0.0) discard_fragment();\n"
+    "        return float4(in.color.rgb, in.color.a * alpha);\n"
+    "    } else if (in.type == 6.0) {\n"
+    "        float2 halfSize = in.rectSize * 0.5;\n"
+    "        float2 p = in.uv * halfSize;\n"
+    "        float2 d = abs(p) - halfSize + in.radius;\n"
+    "        float dist = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - in.radius;\n"
+    "        float line_dist = abs(dist + 0.5);\n"
+    "        float alpha = smoothstep(1.0, 0.0, line_dist);\n"
+    "        if (alpha <= 0.0) discard_fragment();\n"
+    "        return float4(in.color.rgb, in.color.a * alpha);\n"
     "    }\n"
     "    return in.color;\n"
     "}\n";
@@ -138,18 +167,22 @@ static const char *shaderSource =
 static void flush_geometry() {
     if (g_renderer.vertexCount == 0 || !g_renderer.currentEncoder) return;
     
-    CGRect rect = ((CGRect (*)(id, SEL))objc_msgSend)(msg(g_renderer.window, "contentView"), sel_registerName("frame"));
-    float resolution[2] = { rect.size.width, rect.size.height };
+    float res_w = (float)g_renderer.width;
+    float res_h = (float)g_renderer.height;
     
     if (g_renderer.current_render_target > 0) {
         MtTexture *t = g_renderer.render_targets[g_renderer.current_render_target];
-        resolution[0] = ((NSUInteger (*)(id, SEL))objc_msgSend)((id)t, sel_registerName("width"));
-        resolution[1] = ((NSUInteger (*)(id, SEL))objc_msgSend)((id)t, sel_registerName("height"));
+        res_w = ((NSUInteger (*)(id, SEL))objc_msgSend)((id)t, sel_registerName("width"));
+        res_h = ((NSUInteger (*)(id, SEL))objc_msgSend)((id)t, sel_registerName("height"));
     }
     
-    MtBuffer *vbuf = mtDeviceNewBufferWithBytes(g_renderer.device, g_renderer.vertices, g_renderer.vertexCount * sizeof(r_Vertex), 0);
-    mtVertexBuffer(g_renderer.currentEncoder, vbuf, 0, 0);
-    mtVertexBytes(g_renderer.currentEncoder, resolution, sizeof(resolution), 1);
+    simd_float4x4 projection = dim_mat4_ortho(0.0f, res_w, res_h, 0.0f, -1.0f, 1.0f);
+    
+    size_t bytes = g_renderer.vertexCount * sizeof(r_Vertex);
+    memcpy((char*)g_renderer.vertexData + g_renderer.bufferOffset, g_renderer.vertices, bytes);
+    
+    mtVertexBuffer(g_renderer.currentEncoder, g_renderer.vertexBuffer, g_renderer.bufferOffset, 0);
+    mtVertexBytes(g_renderer.currentEncoder, &projection, sizeof(projection), 1);
     
     if (g_renderer.current_texture_id > 0 && g_renderer.current_texture_id < MAX_TEXTURES) {
         ((void (*)(id, SEL, id, NSUInteger))objc_msgSend)((id)g_renderer.currentEncoder, sel_registerName("setFragmentTexture:atIndex:"), (id)g_renderer.textures[g_renderer.current_texture_id], 0);
@@ -157,10 +190,10 @@ static void flush_geometry() {
     
     mtDrawPrims(g_renderer.currentEncoder, MtPrimitiveTypeTriangle, 0, g_renderer.vertexCount);
     
+    g_renderer.bufferOffset += bytes;
     g_renderer.stats.draw_calls++;
     g_renderer.stats.drawn_vertices += g_renderer.vertexCount;
     
-    mtRelease(vbuf);
     g_renderer.vertexCount = 0;
 }
 
@@ -249,10 +282,18 @@ void r_init(const char *title, int width, int height) {
     ((void (*)(id, SEL, NSUInteger))objc_msgSend)(colorAttachment0, sel_registerName("setDestinationAlphaBlendFactor:"), 5);
     
     g_renderer.pipelineState = mtNewRenderState(g_renderer.device, pipDesc, err);
-    if (!g_renderer.pipelineState) {
+    
+    ((void (*)(id, SEL, NSUInteger))objc_msgSend)((id)pipDesc, sel_registerName("setRasterSampleCount:"), 4);
+    g_renderer.pipelineState_MSAA = mtNewRenderState(g_renderer.device, pipDesc, err);
+    
+    if (!g_renderer.pipelineState || !g_renderer.pipelineState_MSAA) {
         printf("Failed to create pipeline state.\n");
         exit(1);
     }
+    
+    #define MAX_BUFFER_VERTICES 2000000
+    g_renderer.vertexBuffer = mtDeviceNewBufferWithLength(g_renderer.device, MAX_BUFFER_VERTICES * sizeof(r_Vertex), 0);
+    g_renderer.vertexData = mtBufferContents(g_renderer.vertexBuffer);
     
     g_renderer.defaultMode = ((id (*)(id, SEL, const char*))objc_msgSend)(cls("NSString"), sel_registerName("stringWithUTF8String:"), "kCFRunLoopDefaultMode");
     g_renderer.distantPast = msg(cls("NSDate"), "distantPast");
@@ -260,6 +301,10 @@ void r_init(const char *title, int width, int height) {
 }
 
 void r_shutdown(void) {
+    if (g_renderer.msaaTexture) {
+        ((void (*)(id, SEL))objc_msgSend)(g_renderer.msaaTexture, sel_registerName("release"));
+        g_renderer.msaaTexture = NULL;
+    }
     for (int i=1; i<MAX_TEXTURES; i++) {
         if (g_renderer.textures[i]) mtRelease(g_renderer.textures[i]);
     }
@@ -272,20 +317,24 @@ void r_shutdown(void) {
 }
 
 bool r_poll_event(r_Context *ctx, r_Event *e) {
-    if (ctx && ctx->event_count > 0) {
-        *e = ctx->event_queue[0];
-        memmove(&ctx->event_queue[0], &ctx->event_queue[1], sizeof(r_Event) * (ctx->event_count - 1));
-        ctx->event_count--;
+    if (ctx && ctx->event_head != ctx->event_tail) {
+        *e = ctx->event_queue[ctx->event_head];
+        ctx->event_head = (ctx->event_head + 1) % R_MAX_EVENTS;
         return true;
     }
     return false;
 }
 
 void r_clear_events(r_Context *ctx) {
-    if (ctx) ctx->event_count = 0;
+    if (ctx) {
+        ctx->event_head = 0;
+        ctx->event_tail = 0;
+    }
 }
 
 static bool r_begin_frame() {
+    g_renderer.bufferOffset = 0;
+    MtCommandBuffer *cmdb = mtNewCommandBuffer(g_renderer.cmdQueue);
     g_renderer.stats.draw_calls = 0;
     g_renderer.stats.drawn_vertices = 0;
     g_renderer.stats.drawn_elements = 0;
@@ -294,13 +343,42 @@ static bool r_begin_frame() {
     if (!g_renderer.currentDrawable) return false;
     
     id texture = msg(g_renderer.currentDrawable, "texture");
+    unsigned long w = ((unsigned long (*)(id, SEL))objc_msgSend)(texture, sel_registerName("width"));
+    unsigned long h = ((unsigned long (*)(id, SEL))objc_msgSend)(texture, sel_registerName("height"));
+    
+    if (!g_renderer.msaaTexture || w != g_renderer.msaaWidth || h != g_renderer.msaaHeight) {
+        if (g_renderer.msaaTexture) ((void (*)(id, SEL))objc_msgSend)(g_renderer.msaaTexture, sel_registerName("release"));
+        id desc = msg(msg(cls("MTLTextureDescriptor"), "alloc"), "init");
+        ((void (*)(id, SEL, unsigned long))objc_msgSend)(desc, sel_registerName("setTextureType:"), 4); // Multisample
+        ((void (*)(id, SEL, unsigned long))objc_msgSend)(desc, sel_registerName("setPixelFormat:"), 80); // BGRA8Unorm
+        ((void (*)(id, SEL, unsigned long))objc_msgSend)(desc, sel_registerName("setWidth:"), w);
+        ((void (*)(id, SEL, unsigned long))objc_msgSend)(desc, sel_registerName("setHeight:"), h);
+        ((void (*)(id, SEL, unsigned long))objc_msgSend)(desc, sel_registerName("setSampleCount:"), 4);
+        ((void (*)(id, SEL, unsigned long))objc_msgSend)(desc, sel_registerName("setUsage:"), 1 | 4);
+        g_renderer.msaaTexture = ((id (*)(id, SEL, id))objc_msgSend)((id)g_renderer.device, sel_registerName("newTextureWithDescriptor:"), desc);
+        g_renderer.msaaWidth = w;
+        g_renderer.msaaHeight = h;
+        ((void (*)(id, SEL))objc_msgSend)(desc, sel_registerName("release"));
+    }
+
     g_renderer.passDesc = mtNewPass();
-    mtPassTexture(g_renderer.passDesc, 0, (MtTexture*)texture);
-    mtPassLoadAction(g_renderer.passDesc, 0, MtLoadActionClear);
+    id colorAttachments = ((id (*)(id, SEL))objc_msgSend)((id)g_renderer.passDesc, sel_registerName("colorAttachments"));
+    id colorAttachment0 = ((id (*)(id, SEL, NSUInteger))objc_msgSend)(colorAttachments, sel_registerName("objectAtIndexedSubscript:"), 0);
+    
+    ((void (*)(id, SEL, id))objc_msgSend)(colorAttachment0, sel_registerName("setTexture:"), g_renderer.msaaTexture);
+    ((void (*)(id, SEL, id))objc_msgSend)(colorAttachment0, sel_registerName("setResolveTexture:"), texture);
+    ((void (*)(id, SEL, unsigned long))objc_msgSend)(colorAttachment0, sel_registerName("setStoreAction:"), 2); // MultisampleResolve
+    ((void (*)(id, SEL, unsigned long))objc_msgSend)(colorAttachment0, sel_registerName("setLoadAction:"), 2); // Clear
+
+    struct { double red, green, blue, alpha; } clearColor = {
+        g_renderer.clearColor.r / 255.0, g_renderer.clearColor.g / 255.0,
+        g_renderer.clearColor.b / 255.0, g_renderer.clearColor.a / 255.0
+    };
+    ((void (*)(id, SEL, typeof(clearColor)))objc_msgSend)(colorAttachment0, sel_registerName("setClearColor:"), clearColor);
     
     g_renderer.currentCmdBuffer = mtNewCommandBuffer(g_renderer.cmdQueue);
     g_renderer.currentEncoder = mtNewRenderCommandEncoder(g_renderer.currentCmdBuffer, g_renderer.passDesc);
-    mtSetRenderState(g_renderer.currentEncoder, g_renderer.pipelineState);
+    mtSetRenderState(g_renderer.currentEncoder, g_renderer.pipelineState_MSAA);
     
     g_renderer.vertexCount = 0;
     g_renderer.current_render_target = 0;
@@ -359,12 +437,24 @@ void r_run_loop(r_loop_config *config) {
                 rev.mouse_x = loc.x;
                 rev.mouse_y = loc.y;
                 pushEvent = true;
+            } else if (type == 10) { // KeyDown
+                rev.type = R_EVENT_KEY_DOWN;
+                rev.key = ((unsigned short (*)(id, SEL))objc_msgSend)(event, sel_registerName("keyCode"));
+                pushEvent = true;
+            } else if (type == 11) { // KeyUp
+                rev.type = R_EVENT_KEY_UP;
+                rev.key = ((unsigned short (*)(id, SEL))objc_msgSend)(event, sel_registerName("keyCode"));
+                pushEvent = true;
             }
             
-            if (pushEvent && config->ctx && config->ctx->event_count < R_MAX_EVENTS) {
-                config->ctx->event_queue[config->ctx->event_count++] = rev;
-                config->ctx->mouse_x = rev.mouse_x;
-                config->ctx->mouse_y = rev.mouse_y;
+            if (pushEvent && config->ctx) {
+                int next_tail = (config->ctx->event_tail + 1) % R_MAX_EVENTS;
+                if (next_tail != config->ctx->event_head) {
+                    config->ctx->event_queue[config->ctx->event_tail] = rev;
+                    config->ctx->event_tail = next_tail;
+                    config->ctx->mouse_x = rev.mouse_x;
+                    config->ctx->mouse_y = rev.mouse_y;
+                }
             }
             
             msg_void_id(g_renderer.app, "sendEvent:", event);
@@ -379,8 +469,17 @@ void r_run_loop(r_loop_config *config) {
 
         if (g_renderer.isRunning && config->on_frame) {
             CGRect rect = ((CGRect (*)(id, SEL))objc_msgSend)(msg(g_renderer.window, "contentView"), sel_registerName("frame"));
-            config->ctx->window_width = rect.size.width;
-            config->ctx->window_height = rect.size.height;
+            g_renderer.width = rect.size.width;
+            g_renderer.height = rect.size.height;
+            config->ctx->window_width = g_renderer.width;
+            config->ctx->window_height = g_renderer.height;
+            
+            double scale = ((double (*)(id, SEL))objc_msgSend)(g_renderer.window, sel_registerName("backingScaleFactor"));
+            ((void (*)(id, SEL, double))objc_msgSend)(g_renderer.layer, sel_registerName("setContentsScale:"), scale);
+            CGSize drawableSize = { rect.size.width * scale, rect.size.height * scale };
+            if (drawableSize.width <= 0) drawableSize.width = 1;
+            if (drawableSize.height <= 0) drawableSize.height = 1;
+            ((void (*)(id, SEL, CGSize))objc_msgSend)(g_renderer.layer, sel_registerName("setDrawableSize:"), drawableSize);
             
             if (r_begin_frame()) {
                 config->on_frame(config->ctx);
@@ -440,12 +539,12 @@ void r_draw_circle(r_Vec2f center, float radius, r_Color color) {
     float x2 = center.x + radius, y2 = center.y + radius;
     
     r_Vertex v[6] = {
-        { x1, y1, -1, -1, color.r, color.g, color.b, color.a, 2, 0, 0, 0 },
-        { x2, y1,  1, -1, color.r, color.g, color.b, color.a, 2, 0, 0, 0 },
-        { x1, y2, -1,  1, color.r, color.g, color.b, color.a, 2, 0, 0, 0 },
-        { x2, y1,  1, -1, color.r, color.g, color.b, color.a, 2, 0, 0, 0 },
-        { x2, y2,  1,  1, color.r, color.g, color.b, color.a, 2, 0, 0, 0 },
-        { x1, y2, -1,  1, color.r, color.g, color.b, color.a, 2, 0, 0, 0 }
+        { x1, y1, -1, -1, color.r, color.g, color.b, color.a, 2, radius, 0, 0 },
+        { x2, y1,  1, -1, color.r, color.g, color.b, color.a, 2, radius, 0, 0 },
+        { x1, y2, -1,  1, color.r, color.g, color.b, color.a, 2, radius, 0, 0 },
+        { x2, y1,  1, -1, color.r, color.g, color.b, color.a, 2, radius, 0, 0 },
+        { x2, y2,  1,  1, color.r, color.g, color.b, color.a, 2, radius, 0, 0 },
+        { x1, y2, -1,  1, color.r, color.g, color.b, color.a, 2, radius, 0, 0 }
     };
     push_vertices(v, 6);
 }
@@ -622,16 +721,28 @@ void r_set_render_target(int id_target) {
     g_renderer.current_render_target = id_target;
     
     MtRenderPassDesc *passDesc = mtNewPass();
+    id colorAttachments = ((id (*)(id, SEL))objc_msgSend)((id)passDesc, sel_registerName("colorAttachments"));
+    id colorAttachment0 = ((id (*)(id, SEL, NSUInteger))objc_msgSend)(colorAttachments, sel_registerName("objectAtIndexedSubscript:"), 0);
+
     if (id_target > 0 && id_target < MAX_RENDER_TARGETS && g_renderer.render_targets[id_target]) {
-        mtPassTexture(passDesc, 0, g_renderer.render_targets[id_target]);
+        ((void (*)(id, SEL, id))objc_msgSend)(colorAttachment0, sel_registerName("setTexture:"), (id)g_renderer.render_targets[id_target]);
     } else {
         id texture = msg(g_renderer.currentDrawable, "texture");
-        mtPassTexture(passDesc, 0, (MtTexture*)texture);
+        ((void (*)(id, SEL, id))objc_msgSend)(colorAttachment0, sel_registerName("setTexture:"), g_renderer.msaaTexture);
+        ((void (*)(id, SEL, id))objc_msgSend)(colorAttachment0, sel_registerName("setResolveTexture:"), texture);
+        ((void (*)(id, SEL, unsigned long))objc_msgSend)(colorAttachment0, sel_registerName("setStoreAction:"), 2);
     }
-    mtPassLoadAction(passDesc, 0, MtLoadActionClear);
+    
+    ((void (*)(id, SEL, unsigned long))objc_msgSend)(colorAttachment0, sel_registerName("setLoadAction:"), 2); // Clear
+    
+    struct { double red, green, blue, alpha; } clearColor = {
+        g_renderer.clearColor.r / 255.0, g_renderer.clearColor.g / 255.0,
+        g_renderer.clearColor.b / 255.0, g_renderer.clearColor.a / 255.0
+    };
+    ((void (*)(id, SEL, typeof(clearColor)))objc_msgSend)(colorAttachment0, sel_registerName("setClearColor:"), clearColor);
     
     g_renderer.currentEncoder = mtNewRenderCommandEncoder(g_renderer.currentCmdBuffer, passDesc);
-    mtSetRenderState(g_renderer.currentEncoder, g_renderer.pipelineState);
+    mtSetRenderState(g_renderer.currentEncoder, (id_target == 0) ? g_renderer.pipelineState_MSAA : g_renderer.pipelineState);
 }
 void r_set_render_target_screen(void) {
     r_set_render_target(0);
@@ -644,6 +755,50 @@ int r_get_text_height(void) { return 0; }
 int r_load_font(const char *filepath, float size) { return 0; }
 void r_draw_text_ex(int font_id, const char *text, r_Vec2 pos, r_Color color, float fontSize) {}
 int r_get_text_width_ex(int font_id, const char *text, int len, float fontSize) { return 0; }
-void r_draw_circle_outline(r_Vec2f center, float radius, r_Color color) {}
-void r_draw_rounded_rect_outline(r_Rect rect, float radius, r_Color color) {}
-void r_draw_rect_gradient(r_Rect rect, r_Color topleft, r_Color topright, r_Color bottomright, r_Color bottomleft) {}
+void r_draw_circle_outline(r_Vec2f center, float radius, r_Color color) {
+    check_texture_switch(0);
+    float x1 = center.x - radius, y1 = center.y - radius;
+    float x2 = center.x + radius, y2 = center.y + radius;
+    
+    r_Vertex v[6] = {
+        { x1, y1, -1, -1, color.r, color.g, color.b, color.a, 5, radius, 0, 0 },
+        { x2, y1,  1, -1, color.r, color.g, color.b, color.a, 5, radius, 0, 0 },
+        { x1, y2, -1,  1, color.r, color.g, color.b, color.a, 5, radius, 0, 0 },
+        { x2, y1,  1, -1, color.r, color.g, color.b, color.a, 5, radius, 0, 0 },
+        { x2, y2,  1,  1, color.r, color.g, color.b, color.a, 5, radius, 0, 0 },
+        { x1, y2, -1,  1, color.r, color.g, color.b, color.a, 5, radius, 0, 0 }
+    };
+    push_vertices(v, 6);
+}
+
+void r_draw_rounded_rect_outline(r_Rect rect, float radius, r_Color color) {
+    check_texture_switch(0);
+    float x1 = rect.x, y1 = rect.y;
+    float x2 = rect.x + rect.w, y2 = rect.y + rect.h;
+    
+    r_Vertex v[6] = {
+        { x1, y1, -1, -1, color.r, color.g, color.b, color.a, 6, radius, rect.w, rect.h },
+        { x2, y1,  1, -1, color.r, color.g, color.b, color.a, 6, radius, rect.w, rect.h },
+        { x1, y2, -1,  1, color.r, color.g, color.b, color.a, 6, radius, rect.w, rect.h },
+        { x2, y1,  1, -1, color.r, color.g, color.b, color.a, 6, radius, rect.w, rect.h },
+        { x2, y2,  1,  1, color.r, color.g, color.b, color.a, 6, radius, rect.w, rect.h },
+        { x1, y2, -1,  1, color.r, color.g, color.b, color.a, 6, radius, rect.w, rect.h }
+    };
+    push_vertices(v, 6);
+}
+
+void r_draw_rect_gradient(r_Rect rect, r_Color topleft, r_Color topright, r_Color bottomright, r_Color bottomleft) {
+    check_texture_switch(0);
+    float x1 = rect.x, y1 = rect.y;
+    float x2 = rect.x + rect.w, y2 = rect.y + rect.h;
+    
+    r_Vertex v[6] = {
+        { x1, y1, 0, 0, topleft.r, topleft.g, topleft.b, topleft.a, 0, 0, 0, 0 },
+        { x2, y1, 0, 0, topright.r, topright.g, topright.b, topright.a, 0, 0, 0, 0 },
+        { x1, y2, 0, 0, bottomleft.r, bottomleft.g, bottomleft.b, bottomleft.a, 0, 0, 0, 0 },
+        { x2, y1, 0, 0, topright.r, topright.g, topright.b, topright.a, 0, 0, 0, 0 },
+        { x2, y2, 0, 0, bottomright.r, bottomright.g, bottomright.b, bottomright.a, 0, 0, 0, 0 },
+        { x1, y2, 0, 0, bottomleft.r, bottomleft.g, bottomleft.b, bottomleft.a, 0, 0, 0, 0 }
+    };
+    push_vertices(v, 6);
+}
