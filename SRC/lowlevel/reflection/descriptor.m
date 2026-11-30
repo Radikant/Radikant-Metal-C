@@ -18,7 +18,7 @@ MT_EXPORT
 MT_API_AVAILABLE(mt_macos(10.11), mt_ios(8.0))
 const MtArgument *
 mtComputePipelinereflectionArguments(MtComputePipelineReflection *refl) {
-  NSArray<MTLArgument*> *_args = [(MTLComputePipelineReflection*) refl arguments];
+  NSArray<id<MTLBinding>> *_args = [(MTLComputePipelineReflection*) refl bindings];
   
   NSInteger n = [_args count];
   MtArgument* *args = malloc(sizeof(MtArgument*) * (n+1));

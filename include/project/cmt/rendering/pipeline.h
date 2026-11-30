@@ -37,7 +37,7 @@ MT_API_AVAILABLE(mt_macos(10.11), mt_ios(8.0))
 MtRenderPipeline*
 mtNewRenderState(MtDevice     *device,
                     MtRenderDesc *pipDesc, 
-                      NsError *error);
+                      NsError **error);
 
 MT_EXPORT
 MT_API_AVAILABLE(mt_macos(10.11), mt_ios(8.0))

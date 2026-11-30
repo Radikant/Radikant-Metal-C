@@ -124,6 +124,9 @@ MT_EXPORT
 MT_API_AVAILABLE(mt_macos(10.11), mt_ios(8.0))
 void
 mtRenderCommandEncoderSetTextureAtIndex(MtRenderCommandEncoder *rce,  MtTexture *tex, NsUInteger indx) {
-  [(id<MTLRenderCommandEncoder>)rce setTexture:(id<MTLTexture>)tex
-                                        atIndex:indx];
+  /* MTLRenderCommandEncoder has no -setTexture:atIndex: (that selector would
+   * throw at runtime); textures are bound per stage, so bind to both. */
+  id<MTLRenderCommandEncoder> enc = (id<MTLRenderCommandEncoder>)rce;
+  [enc setVertexTexture:(id<MTLTexture>)tex atIndex:indx];
+  [enc setFragmentTexture:(id<MTLTexture>)tex atIndex:indx];
 }

@@ -17,21 +17,21 @@ extern "C" {
 MT_EXPORT
 MT_API_AVAILABLE(mt_macos(10.11), mt_ios(8.0))
 MtComputePipelineState*
-mtNewComputePipelineStateWithFunction(MtDevice *device, MtFunction* fun, NsError *error);
+mtNewComputePipelineStateWithFunction(MtDevice *device, MtFunction* fun, NsError **error);
 
 MT_EXPORT
 MT_API_AVAILABLE(mt_macos(10.11), mt_ios(8.0))
 MtComputePipelineState*
 mtNewComputePipelineStateWithFunctionReflection(MtDevice *device, MtFunction* fun,MtPipelineOption opt, 
-                                        MtComputePipelineReflection *reflection, NsError *error);
+                                        MtComputePipelineReflection **reflection, NsError **error);
 
 MT_EXPORT
 MT_API_AVAILABLE(mt_macos(10.11), mt_ios(8.0))
 MtComputePipelineState*
 mtNewComputePipelineStateWithDescriptor(MtDevice *device, MtComputePipelineDescriptor* desc, 
 										MtPipelineOption opt, 
-										MtComputePipelineReflection *reflection,
-										NsError *error);
+										MtComputePipelineReflection **reflection,
+										NsError **error);
 
 // properties
 MT_EXPORT

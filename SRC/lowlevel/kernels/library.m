@@ -19,8 +19,8 @@ CF_RETURNS_RETAINED
 MT_EXPORT
 MT_API_AVAILABLE(mt_macos(10.11), mt_ios(8.0))
 MtLibrary*
-mtNewLibraryWithFile(MtDevice *device, char *filepath, NsError *error) {
-  return [(id<MTLDevice>)device newLibraryWithFile: mtNSString(filepath) error:(NSError**)&error];
+mtNewLibraryWithFile(MtDevice *device, char *filepath, NsError **error) {
+  return [(id<MTLDevice>)device newLibraryWithURL: [NSURL fileURLWithPath: mtNSString(filepath)] error:(NSError**)error];
 }
 
 CF_RETURNS_RETAINED
@@ -29,11 +29,12 @@ MT_API_AVAILABLE(mt_macos(10.11), mt_ios(8.0))
 MtLibrary*
 mtNewLibraryWithSource(MtDevice *device, char *source, MtCompileOptions *Opts, NsError **
   error) {
-  NSError *_err;
+  NSError *_err = nil;
   MtLibrary* lib = [(id<MTLDevice>)device newLibraryWithSource: mtNSString(source)
                                                        options: (MTLCompileOptions*)Opts
                                                          error: &_err];
-  *error = _err;
+  if (error)
+    *error = _err;
   return lib;
 }
 
@@ -41,8 +42,8 @@ mtNewLibraryWithSource(MtDevice *device, char *source, MtCompileOptions *Opts, N
 MT_EXPORT
 MT_API_AVAILABLE(mt_macos(10.11), mt_ios(8.0))
 MtLibrary*
-mtLibraryWithData(MtDevice *device, char *filepath, NsError *error) {
-  return [(id<MTLDevice>)device newLibraryWithFile: mtNSString(filepath) error:(NSError**)&error];
+mtLibraryWithData(MtDevice *device, char *filepath, NsError **error) {
+  return [(id<MTLDevice>)device newLibraryWithURL: [NSURL fileURLWithPath: mtNSString(filepath)] error:(NSError**)error];
 }*/
 
 MT_EXPORT

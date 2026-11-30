@@ -25,10 +25,10 @@ CF_RETURNS_RETAINED
 MT_EXPORT
 MT_API_AVAILABLE(mt_macos(10.11), mt_ios(8.0))
 MtRenderPipeline*
-mtNewRenderState(MtDevice *device, MtRenderDesc *pipDesc, NsError *error) {
+mtNewRenderState(MtDevice *device, MtRenderDesc *pipDesc, NsError **error) {
   return [(id<MTLDevice>)device
           newRenderPipelineStateWithDescriptor: (MTLRenderPipelineDescriptor *)pipDesc
-          error: (NSError**)&error];
+          error: (NSError**)error];
 }
 
 MT_EXPORT
@@ -90,5 +90,5 @@ mtSampleCount(MtRenderDesc * __restrict renderdesc,
               uint32_t                  sampleCount) {
   MTLRenderPipelineDescriptor *mpipDesc;
   mpipDesc = renderdesc;
-  mpipDesc.sampleCount = sampleCount;
+  mpipDesc.rasterSampleCount = sampleCount;
 }

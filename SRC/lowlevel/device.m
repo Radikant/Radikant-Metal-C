@@ -165,7 +165,22 @@ MT_EXPORT
 MT_API_AVAILABLE(mt_macos(10.11), mt_ios(8.0))
 bool
 mtDeviceSupportsFeatureSet(MtDevice *device, MtFeatureSet set) {
-	return [(id<MTLDevice>)device supportsFeatureSet: (MTLFeatureSet)set];
+	id<MTLDevice> dev = (id<MTLDevice>)device;
+
+	/* MTLFeatureSet is deprecated. All supported macOS feature sets map to
+	 * MTLGPUFamilyMac2 (Apple's documented replacement; Mac1 is deprecated too).
+	 * ReadWriteTextureTier2 is not a family, it is a device capability. */
+	switch (set) {
+		case MtFeatureSet_macOS_GPUFamily1_v1:
+		case MtFeatureSet_macOS_GPUFamily1_v2:
+		case MtFeatureSet_macOS_GPUFamily1_v3:
+		case MtFeatureSet_macOS_GPUFamily1_v4:
+		case MtFeatureSet_macOS_GPUFamily2_v1:
+			return [dev supportsFamily: MTLGPUFamilyMac2];
+		case MtFeatureSet_macOS_ReadWriteTextureTier2:
+			return [dev readWriteTextureSupport] == MTLReadWriteTextureTier2;
+	}
+	return false;
 }
 
 // Buffers

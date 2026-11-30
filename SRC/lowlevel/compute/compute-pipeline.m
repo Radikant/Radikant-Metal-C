@@ -11,8 +11,8 @@ CF_RETURNS_RETAINED
 MT_EXPORT
 MT_API_AVAILABLE(mt_macos(10.11), mt_ios(8.0))
 MtComputePipelineState*
-mtNewComputePipelineStateWithFunction(MtDevice *device, MtFunction* fun, NsError *error) {
-  return [(id<MTLDevice>)device newComputePipelineStateWithFunction: fun error:(NSError**)&error];
+mtNewComputePipelineStateWithFunction(MtDevice *device, MtFunction* fun, NsError **error) {
+  return [(id<MTLDevice>)device newComputePipelineStateWithFunction: fun error:(NSError**)error];
 }
 
 CF_RETURNS_RETAINED
@@ -20,12 +20,12 @@ MT_API_AVAILABLE(mt_macos(10.11), mt_ios(8.0))
 MT_EXPORT
 MtComputePipelineState*
 mtNewComputePipelineStateWithFunctionReflection(MtDevice *device, MtFunction* fun,MtPipelineOption opt, 
-                                        MtComputePipelineReflection *reflection, NsError *error) {
+                                        MtComputePipelineReflection **reflection, NsError **error) {
    return [(id<MTLDevice>)device
                newComputePipelineStateWithFunction: fun
                                            options: (MTLPipelineOption)opt
-                                        reflection: (MTLAutoreleasedComputePipelineReflection*)&reflection
-                                             error: (NSError**)&error];
+                                        reflection: (MTLAutoreleasedComputePipelineReflection*)reflection
+                                             error: (NSError**)error];
 }
 
 CF_RETURNS_RETAINED
@@ -34,13 +34,13 @@ MT_API_AVAILABLE(mt_macos(10.11), mt_ios(8.0))
 MtComputePipelineState*
 mtNewComputePipelineStateWithDescriptor(MtDevice *device, MtComputePipelineDescriptor* desc, 
                                         MtPipelineOption opt, 
-                                        MtComputePipelineReflection *reflection,
-                                        NsError *error) {
+                                        MtComputePipelineReflection **reflection,
+                                        NsError **error) {
   return [(id<MTLDevice>)device
       newComputePipelineStateWithDescriptor: (MTLComputePipelineDescriptor*)desc
                                     options: (MTLPipelineOption)opt
-                                 reflection: (MTLAutoreleasedComputePipelineReflection*)&reflection
-                                      error: (NSError**)&error];
+                                 reflection: (MTLAutoreleasedComputePipelineReflection*)reflection
+                                      error: (NSError**)error];
 }
 
 CF_RETURNS_RETAINED

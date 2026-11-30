@@ -15,6 +15,8 @@ mtNSString(const char *str) {
                             encoding: NSUTF8StringEncoding];
 }
 
+/* The result points into `str` (do not free it) and is only valid while `str`
+ * is alive; do not use it on temporary/autoreleased strings that may be freed. */
 MT_HIDE
 MT_INLINE
 const char*

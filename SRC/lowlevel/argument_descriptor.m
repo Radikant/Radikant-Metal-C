@@ -53,7 +53,7 @@ MT_EXPORT
 MT_API_AVAILABLE(mt_macos(10.13), mt_ios(11.0))
 void
 mtArgumentDescriptorAccessSet(MtArgumentDescriptor *desc, MtArgumentAccess access) {
-  [(MTLArgumentDescriptor*)desc setIndex: (MTLArgumentAccess)access];
+  [(MTLArgumentDescriptor*)desc setAccess: (MTLBindingAccess)access];
 }
 
 MT_EXPORT

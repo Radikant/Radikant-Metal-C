@@ -169,7 +169,7 @@ int main() {
     // Configure depth attachment format for the pipeline
     ((void (*)(id, SEL, unsigned long))objc_msgSend)((id)pipDesc, sel_registerName("setDepthAttachmentPixelFormat:"), 252); // MTLPixelFormatDepth32Float
     
-    MtRenderPipeline *pip = mtNewRenderState(device, pipDesc, err);
+    MtRenderPipeline *pip = mtNewRenderState(device, pipDesc, &err);
     if (!pip) {
         printf("Failed to create Render Pipeline State.\n");
         return -1;

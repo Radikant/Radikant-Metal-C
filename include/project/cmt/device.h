@@ -20,6 +20,7 @@ MT_API_AVAILABLE(mt_macos(10.11), mt_ios(8.0))
 MtDevice*
 mtCreateSystemDefaultDevice(void);
 
+/* Returns a NULL-terminated array; the caller must free() the array (not the devices). */
 MT_EXPORT
 MT_API_AVAILABLE(mt_macos(10.11), mt_ios(8.0))
 MtDevice**

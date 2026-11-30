@@ -14,15 +14,18 @@ mtNewArgumentEncoderWithBufferIndexFromFunction(MtFunction *function, NsUInteger
 	return [(id<MTLFunction>)function newArgumentEncoderWithBufferIndex: bufferIndex];	
 } 
 
-// TODO : the reflection info is an autoreleased pointer that will be populated with
-// info on reflection information. Should probably look at retaining it.
+// -newArgumentEncoderWithBufferIndex:reflection: is deprecated (macOS 13 / iOS 16)
+// and its MTLAutoreleasedArgument out-parameter has no non-deprecated equivalent
+// on MTLFunction (bindings come from pipeline reflection instead). The encoder is
+// still created; the reflection out-parameter, if given, is set to NULL.
 CF_RETURNS_RETAINED
 MT_EXPORT
 MT_API_AVAILABLE(mt_macos(10.13), mt_ios(11.0))
 MtArgumentEncoder*
 mtNewArgumentEncoderWithBufferIndexReflectionFromFunction(MtFunction *function, NsUInteger bufferIndex, MtAutoreleasedArgument *reflection) {
-	return [(id<MTLFunction>)function newArgumentEncoderWithBufferIndex: bufferIndex
-														reflection: (MTLAutoreleasedArgument *)reflection];	
+	if (reflection)
+		*(void **)reflection = NULL;
+	return [(id<MTLFunction>)function newArgumentEncoderWithBufferIndex: bufferIndex];
 } 
 
 CF_RETURNS_RETAINED

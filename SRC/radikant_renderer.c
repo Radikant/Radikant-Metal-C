@@ -281,10 +281,10 @@ void r_init(const char *title, int width, int height) {
     ((void (*)(id, SEL, NSUInteger))objc_msgSend)(colorAttachment0, sel_registerName("setSourceAlphaBlendFactor:"), 4);
     ((void (*)(id, SEL, NSUInteger))objc_msgSend)(colorAttachment0, sel_registerName("setDestinationAlphaBlendFactor:"), 5);
     
-    g_renderer.pipelineState = mtNewRenderState(g_renderer.device, pipDesc, err);
+    g_renderer.pipelineState = mtNewRenderState(g_renderer.device, pipDesc, &err);
     
     ((void (*)(id, SEL, NSUInteger))objc_msgSend)((id)pipDesc, sel_registerName("setRasterSampleCount:"), 4);
-    g_renderer.pipelineState_MSAA = mtNewRenderState(g_renderer.device, pipDesc, err);
+    g_renderer.pipelineState_MSAA = mtNewRenderState(g_renderer.device, pipDesc, &err);
     
     if (!g_renderer.pipelineState || !g_renderer.pipelineState_MSAA) {
         printf("Failed to create pipeline state.\n");

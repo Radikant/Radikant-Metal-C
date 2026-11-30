@@ -22,7 +22,7 @@ mtNewDefaultLibrary(MtDevice *device);
 MT_EXPORT
 MT_API_AVAILABLE(mt_macos(10.11), mt_ios(8.0))
 MtLibrary*
-mtNewLibraryWithFile(MtDevice *device, char *filepath, NsError *error);
+mtNewLibraryWithFile(MtDevice *device, char *filepath, NsError **error);
 
 MT_EXPORT
 MT_API_AVAILABLE(mt_macos(10.11), mt_ios(8.0))
@@ -39,6 +39,7 @@ MT_API_AVAILABLE(mt_macos(10.11), mt_ios(8.0))
 const char*
 mtLibraryLabel(MtLibrary *device);
 
+/* Returns a NULL-terminated array; the caller must free() the array (not the strings). */
 MT_EXPORT
 MT_API_AVAILABLE(mt_macos(10.11), mt_ios(8.0))
 const char **

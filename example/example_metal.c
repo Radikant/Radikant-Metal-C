@@ -179,7 +179,7 @@ int main() {
     MtRenderDesc *pipDesc = mtNewRenderPipeline(MtPixelFormatBGRA8Unorm);
     mtSetFunc(pipDesc, vertFunc, MT_FUNC_VERT);
     mtSetFunc(pipDesc, fragFunc, MT_FUNC_FRAG);
-    MtRenderPipeline *pip = mtNewRenderState(device, pipDesc, err);
+    MtRenderPipeline *pip = mtNewRenderState(device, pipDesc, &err);
     if (!pip) {
         printf("Failed to create Render Pipeline State.\n");
         return -1;

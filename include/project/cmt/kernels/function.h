@@ -21,7 +21,7 @@ mtNewFunctionWithName(MtLibrary *lib, const char *name);
 MT_EXPORT
 MT_API_AVAILABLE(mt_macos(10.12), mt_ios(10.0))
 MtFunction*
-mtNewFunctionWithNameConstantValues(MtLibrary *lib, const char *name, MtFunctionConstantValues *constantValues, NsError *error);
+mtNewFunctionWithNameConstantValues(MtLibrary *lib, const char *name, MtFunctionConstantValues *constantValues, NsError **error);
 
 MT_EXPORT
 MT_API_AVAILABLE(mt_macos(10.11), mt_ios(8.0))

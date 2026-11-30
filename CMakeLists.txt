@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(Radikant-Metal-C VERSION 0.1.0 LANGUAGES C OBJC)
+project(Radikant-Metal-C VERSION 0.2.0 LANGUAGES C OBJC)
 
 find_library(FOUNDATION_LIBRARY Foundation)
 find_library(METAL_LIBRARY Metal)
